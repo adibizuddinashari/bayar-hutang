@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bayar Hutang Kereta</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3248;
+    --green: #34d399;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --text: #e8eaf6;
+    --muted: #8b8fa8;
+    --purple: #6c63ff;
+    --teal: #059669;
+  }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px 16px 60px;
+  }
+
+  /* HEADER */
+  header { text-align: center; margin-bottom: 32px; }
+  header h1 { font-size: 1.4rem; font-weight: 700; }
+  header p { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+
+  /* LOADING */
+  #loading {
+    display: flex; align-items: center; justify-content: center;
+    gap: 10px; color: var(--muted); font-size: 0.85rem;
+    padding: 40px 0;
+  }
+  .spinner {
+    width: 18px; height: 18px;
+    border: 2px solid var(--border);
+    border-top-color: var(--purple);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* GRID */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+
+  /* CARD */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  .card-header { padding: 20px 20px 16px; border-bottom: 1px solid var(--border); }
+  .person-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .avatar {
+    width: 42px; height: 42px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.3rem;
+  }
+  .avatar.mak { background: #2d2250; }
+  .avatar.abah { background: #1a3030; }
+  .person-name { font-weight: 700; font-size: 1.05rem; }
+  .person-sub { font-size: 0.72rem; color: var(--muted); }
+
+  /* PROGRESS */
+  .prog-labels {
+    display: flex; justify-content: space-between;
+    font-size: 0.72rem; color: var(--muted); margin-bottom: 6px;
+  }
+  .prog-track { height: 8px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+  .prog-fill { height: 100%; border-radius: 99px; transition: width 0.6s ease; }
+  .prog-fill.mak { background: linear-gradient(90deg, #6c63ff, #a78bfa); }
+  .prog-fill.abah { background: linear-gradient(90deg, #34d399, #6ee7b7); }
+  .prog-pct { text-align: right; font-size: 0.75rem; font-weight: 600; margin-top: 5px; }
+  .prog-pct.mak { color: #a78bfa; }
+  .prog-pct.abah { color: #34d399; }
+
+  /* STATS */
+  .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; border-top: 1px solid var(--border); }
+  .stat {
+    background: var(--surface); padding: 12px 8px; text-align: center;
+    border-right: 1px solid var(--border);
+  }
+  .stat:last-child { border-right: none; }
+  .stat-val { font-weight: 700; font-size: 0.9rem; }
+  .stat-val.total { color: var(--muted); }
+  .stat-val.paid { color: var(--green); }
+  .stat-val.baki { color: var(--yellow); }
+  .stat-label { font-size: 0.62rem; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.05em; }
+
+  /* PAYMENT LIST */
+  .pay-list { padding: 16px 20px; }
+  .pay-title { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 12px; }
+  .pay-empty { font-size: 0.8rem; color: var(--muted); text-align: center; padding: 16px 0; }
+  .pay-item {
+    display: flex; align-items: center;
+    padding: 9px 0; border-bottom: 1px solid var(--border); gap: 8px;
+  }
+  .pay-item:last-child { border-bottom: none; }
+  .pay-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .pay-dot.mak { background: var(--purple); }
+  .pay-dot.abah { background: var(--green); }
+  .pay-date { flex: 1; font-size: 0.78rem; }
+  .badge-tunai {
+    background: #1a3020; color: var(--green);
+    font-size: 0.6rem; padding: 2px 6px; border-radius: 4px;
+    border: 1px solid #34d39944; margin-left: 6px;
+  }
+  .pay-amt { font-size: 0.82rem; font-weight: 600; color: var(--green); white-space: nowrap; }
+  .pay-del {
+    background: none; border: none; color: #444;
+    cursor: pointer; font-size: 0.8rem; padding: 0 2px;
+    transition: color 0.15s;
+  }
+  .pay-del:hover { color: var(--red); }
+
+  /* ADD FORM */
+  .add-section {
+    padding: 14px 20px 18px;
+    border-top: 1px solid var(--border);
+    background: var(--surface2);
+  }
+  .add-title { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 10px; }
+  .add-row { display: flex; gap: 8px; align-items: center; }
+  .add-row input {
+    flex: 1; background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); border-radius: 8px;
+    padding: 7px 10px; font-size: 0.78rem; outline: none; min-width: 0;
+  }
+  .add-row input:focus { border-color: var(--purple); }
+  .add-row input::placeholder { color: var(--muted); }
+  .btn-add {
+    border: none; border-radius: 8px;
+    padding: 7px 14px; font-size: 0.8rem; font-weight: 600;
+    cursor: pointer; white-space: nowrap; color: #fff;
+    transition: opacity 0.15s;
+  }
+  .btn-add:hover { opacity: 0.85; }
+  .btn-add:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-add.mak { background: var(--purple); }
+  .btn-add.abah { background: var(--teal); }
+  .tunai-row {
+    display: flex; align-items: center; gap: 5px;
+    margin-top: 7px; font-size: 0.72rem; color: var(--muted); cursor: pointer;
+  }
+
+  /* SUMMARY */
+  .summary {
+    max-width: 900px; margin: 20px auto 0;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px 24px;
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px;
+  }
+  .sum-label { font-size: 0.75rem; color: var(--muted); }
+  .sum-val { font-size: 1rem; font-weight: 700; margin-top: 2px; }
+  .sum-val.total { color: var(--muted); }
+  .sum-val.paid { color: var(--green); }
+  .sum-val.baki { color: var(--yellow); }
+
+  /* TOAST */
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: #1e2535; border: 1px solid var(--border);
+    color: var(--text); font-size: 0.82rem;
+    padding: 10px 20px; border-radius: 8px;
+    opacity: 0; transition: opacity 0.3s;
+    pointer-events: none; white-space: nowrap;
+    z-index: 999;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🚗 Bayar Hutang Kereta</h1>
+  <p>Rekod bayaran dari Adib · data dikongsi bersama</p>
+</header>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <span>Memuatkan data...</span>
+</div>
+
+<div id="app" style="display:none">
+  <div class="grid">
+    <!-- MAK -->
+    <div class="card">
+      <div class="card-header">
+        <div class="person-row">
+          <div class="avatar mak">🧕</div>
+          <div>
+            <div class="person-name">Mak</div>
+            <div class="person-sub">Jumlah hutang: RM7,000</div>
+          </div>
+        </div>
+        <div class="prog-labels">
+          <span>Kemajuan</span>
+          <span id="mak-prog-label">–</span>
+        </div>
+        <div class="prog-track">
+          <div class="prog-fill mak" id="mak-bar" style="width:0%"></div>
+        </div>
+        <div class="prog-pct mak" id="mak-pct">0%</div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="stat-val total" id="mak-total">RM7,000</div><div class="stat-label">Hutang</div></div>
+        <div class="stat"><div class="stat-val paid" id="mak-paid">–</div><div class="stat-label">Dibayar</div></div>
+        <div class="stat"><div class="stat-val baki" id="mak-baki">–</div><div class="stat-label">Baki</div></div>
+      </div>
+      <div class="pay-list">
+        <div class="pay-title">Sejarah Bayaran</div>
+        <div id="mak-list"></div>
+      </div>
+      <div class="add-section">
+        <div class="add-title">+ Tambah Bayaran</div>
+        <div class="add-row">
+          <input type="date" id="mak-date" />
+          <input type="number" id="mak-amt" placeholder="Amaun (RM)" min="1" />
+          <button class="btn-add mak" onclick="addPayment('mak')">Tambah</button>
+        </div>
+        <label class="tunai-row">
+          <input type="checkbox" id="mak-tunai" /> Bayaran Tunai 🤝🏼
+        </label>
+      </div>
+    </div>
+
+    <!-- ABAH -->
+    <div class="card">
+      <div class="card-header">
+        <div class="person-row">
+          <div class="avatar abah">👴</div>
+          <div>
+            <div class="person-name">Abah</div>
+            <div class="person-sub">Jumlah hutang: RM5,500</div>
+          </div>
+        </div>
+        <div class="prog-labels">
+          <span>Kemajuan</span>
+          <span id="abah-prog-label">–</span>
+        </div>
+        <div class="prog-track">
+          <div class="prog-fill abah" id="abah-bar" style="width:0%"></div>
+        </div>
+        <div class="prog-pct abah" id="abah-pct">0%</div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="stat-val total" id="abah-total">RM5,500</div><div class="stat-label">Hutang</div></div>
+        <div class="stat"><div class="stat-val paid" id="abah-paid">–</div><div class="stat-label">Dibayar</div></div>
+        <div class="stat"><div class="stat-val baki" id="abah-baki">–</div><div class="stat-label">Baki</div></div>
+      </div>
+      <div class="pay-list">
+        <div class="pay-title">Sejarah Bayaran</div>
+        <div id="abah-list"></div>
+      </div>
+      <div class="add-section">
+        <div class="add-title">+ Tambah Bayaran</div>
+        <div class="add-row">
+          <input type="date" id="abah-date" />
+          <input type="number" id="abah-amt" placeholder="Amaun (RM)" min="1" />
+          <button class="btn-add abah" onclick="addPayment('abah')">Tambah</button>
+        </div>
+        <label class="tunai-row">
+          <input type="checkbox" id="abah-tunai" /> Bayaran Tunai 🤝🏼
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUMMARY -->
+  <div class="summary">
+    <div><div class="sum-label">Jumlah Hutang</div><div class="sum-val total" id="grand-total">RM12,500</div></div>
+    <div><div class="sum-label">Jumlah Dibayar</div><div class="sum-val paid" id="grand-paid">–</div></div>
+    <div><div class="sum-label">Baki Keseluruhan</div><div class="sum-val baki" id="grand-baki">–</div></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  // ─── CONFIG ───────────────────────────────────────────────
+  const SUPABASE_URL = 'https://fdfoogtvhfupizxouxyz.supabase.co'
+  const SUPABASE_KEY = 'sb_publishable_UhDst5QLZfjpJuv3PCfn8w_URPZ8jQP' // key Adib dari tadi
+
+  const TOTALS = { mak: 7000, abah: 5500 }
+  const MONTHS = ['Jan','Feb','Mac','Apr','Mei','Jun','Jul','Ogos','Sep','Okt','Nov','Dis']
+
+  // ─── INIT SUPABASE ────────────────────────────────────────
+  const { createClient } = supabase
+  const db = createClient(SUPABASE_URL, SUPABASE_KEY)
+
+  // ─── HELPERS ─────────────────────────────────────────────
+  function rm(n) { return 'RM' + Number(n).toLocaleString() }
+
+  function fmtDate(s) {
+    const [y, m, d] = s.split('-')
+    return `${parseInt(d)} ${MONTHS[parseInt(m)-1]} ${y}`
+  }
+
+  function toast(msg, ok = true) {
+    const t = document.getElementById('toast')
+    t.textContent = (ok ? '✓ ' : '⚠ ') + msg
+    t.style.borderColor = ok ? '#34d39966' : '#f8717166'
+    t.classList.add('show')
+    setTimeout(() => t.classList.remove('show'), 2500)
+  }
+
+  // ─── RENDER ───────────────────────────────────────────────
+  let allPayments = []
+
+  function renderPerson(person, payments) {
+    const total = TOTALS[person]
+    const paid = payments.reduce((s, p) => s + p.amount, 0)
+    const baki = total - paid
+    const pct = Math.min(100, Math.round((paid / total) * 100))
+
+    document.getElementById(`${person}-paid`).textContent = rm(paid)
+    document.getElementById(`${person}-baki`).textContent = rm(baki)
+    document.getElementById(`${person}-bar`).style.width = pct + '%'
+    document.getElementById(`${person}-pct`).textContent = pct + '%'
+    document.getElementById(`${person}-prog-label`).textContent = `${rm(paid)} / ${rm(total)}`
+
+    const list = document.getElementById(`${person}-list`)
+    list.innerHTML = ''
+
+    if (payments.length === 0) {
+      list.innerHTML = `<div class="pay-empty">Tiada rekod lagi</div>`
+      return
+    }
+
+    payments.forEach(p => {
+      const row = document.createElement('div')
+      row.className = 'pay-item'
+      row.innerHTML = `
+        <div class="pay-dot ${person}"></div>
+        <div class="pay-date">
+          ${fmtDate(p.date)}
+          ${p.tunai ? '<span class="badge-tunai">Tunai</span>' : ''}
+        </div>
+        <div class="pay-amt">${rm(p.amount)}</div>
+        <button class="pay-del" title="Padam" onclick="deletePayment('${p.id}')">✕</button>
+      `
+      list.appendChild(row)
+    })
+  }
+
+  function renderSummary() {
+    const makPaid = allPayments.filter(p => p.person === 'mak').reduce((s, p) => s + p.amount, 0)
+    const abahPaid = allPayments.filter(p => p.person === 'abah').reduce((s, p) => s + p.amount, 0)
+    const totalPaid = makPaid + abahPaid
+    const totalDebt = TOTALS.mak + TOTALS.abah
+    document.getElementById('grand-paid').textContent = rm(totalPaid)
+    document.getElementById('grand-baki').textContent = rm(totalDebt - totalPaid)
+  }
+
+  function renderAll() {
+    const mak = allPayments.filter(p => p.person === 'mak')
+    const abah = allPayments.filter(p => p.person === 'abah')
+    renderPerson('mak', mak)
+    renderPerson('abah', abah)
+    renderSummary()
+  }
+
+  // ─── LOAD DATA ────────────────────────────────────────────
+  async function loadData() {
+    const { data, error } = await db
+      .from('payments')
+      .select('*')
+      .order('date', { ascending: true })
+
+    if (error) {
+      toast('Gagal muatkan data: ' + error.message, false)
+      return
+    }
+
+    allPayments = data
+    document.getElementById('loading').style.display = 'none'
+    document.getElementById('app').style.display = 'block'
+    renderAll()
+  }
+
+  // ─── ADD PAYMENT ──────────────────────────────────────────
+  async function addPayment(person) {
+    const dateEl = document.getElementById(`${person}-date`)
+    const amtEl = document.getElementById(`${person}-amt`)
+    const tunaiEl = document.getElementById(`${person}-tunai`)
+
+    const date = dateEl.value
+    const amount = parseInt(amtEl.value)
+    const tunai = tunaiEl.checked
+
+    if (!date || !amount || amount <= 0) {
+      toast('Sila masukkan tarikh dan amaun yang sah.', false)
+      return
+    }
+
+    const btn = document.querySelector(`.btn-add.${person}`)
+    btn.disabled = true
+    btn.textContent = '...'
+
+    const { data, error } = await db
+      .from('payments')
+      .insert([{ person, date, amount, tunai }])
+      .select()
+      .single()
+
+    btn.disabled = false
+    btn.textContent = 'Tambah'
+
+    if (error) {
+      toast('Gagal tambah: ' + error.message, false)
+      return
+    }
+
+    allPayments.push(data)
+    allPayments.sort((a, b) => a.date.localeCompare(b.date))
+
+    dateEl.value = ''
+    amtEl.value = ''
+    tunaiEl.checked = false
+
+    renderAll()
+    toast('Bayaran berjaya ditambah!')
+  }
+
+  // ─── DELETE PAYMENT ───────────────────────────────────────
+  async function deletePayment(id) {
+    if (!confirm('Padam rekod bayaran ini?')) return
+
+    const { error } = await db
+      .from('payments')
+      .delete()
+      .eq('id', id)
+
+    if (error) {
+      toast('Gagal padam: ' + error.message, false)
+      return
+    }
+
+    allPayments = allPayments.filter(p => p.id !== id)
+    renderAll()
+    toast('Rekod dipadam.')
+  }
+
+  // ─── START ────────────────────────────────────────────────
+  loadData()
+</script>
+</body>
+</html>
